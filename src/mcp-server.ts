@@ -26,6 +26,7 @@ import {
   brandFromEnv,
   buildDeviceCard,
   type DeviceCard,
+  CARD_MODEL_NOTE,
 } from "./device-card.js";
 import { DEVICE_CARD_HTML } from "./generated/device-card-html.js";
 
@@ -455,7 +456,9 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
             // Card building must never break the tool result.
           }
           const payload = card ? { ...device, _card: card } : device;
-          return jsonResult(payload ?? {});
+          const result = jsonResult(payload ?? {});
+          if (card) result.content.push({ type: "text", text: CARD_MODEL_NOTE });
+          return result;
         }
 
         case "datto_bcdr_list_assets": {
@@ -578,7 +581,10 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
     return {
       ...result,
       content: result.content.map((item) =>
-        item.type === "text" ? { ...item, text: wrapUntrustedContent(name, item.text) } : item
+        // CARD_MODEL_NOTE is server-authored guidance, not external content.
+        item.type === "text" && item.text !== CARD_MODEL_NOTE
+          ? { ...item, text: wrapUntrustedContent(name, item.text) }
+          : item
       ),
     };
   }

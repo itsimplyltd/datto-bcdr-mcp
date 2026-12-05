@@ -18,6 +18,7 @@ import { createMcpServer } from "../src/mcp-server.js";
 import {
   applyBrandInjection,
   buildDeviceCard,
+  CARD_MODEL_NOTE,
   safePortalUrl,
   DEVICE_CARD_RESOURCE_URI,
   MCP_APP_RESOURCE_MIME,
@@ -166,6 +167,8 @@ describe("MCP Apps device card", () => {
       })) as { isError?: boolean; content: Array<{ type: string; text?: string }> };
       expect(result.isError).toBeFalsy();
       const payload = JSON.parse(result.content[0]?.text ?? "{}");
+      expect(result.content).toHaveLength(2);
+      expect(result.content[1]?.text).toBe(CARD_MODEL_NOTE);
       expect(payload.serialNumber).toBe(fullDevice.serialNumber);
       expect(payload.hostname).toBe(fullDevice.hostname);
       expect(payload._card).toEqual({
@@ -191,6 +194,7 @@ describe("MCP Apps device card", () => {
       const payload = JSON.parse(result.content[0]?.text ?? "{}");
       expect(payload.hostname).toBe("no-serial");
       expect(payload._card).toBeUndefined();
+      expect(result.content).toHaveLength(1);
     });
   });
 

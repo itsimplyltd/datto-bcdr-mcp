@@ -24,6 +24,14 @@ export const DEVICE_CARD_META = {
   ui: { resourceUri: DEVICE_CARD_RESOURCE_URI },
 } as const;
 
+/**
+ * Second text item on a datto_bcdr_get_device result when a card was attached.
+ * Hosts that render the card show it to the user; this tells the model not to
+ * restate the same fields. Server-authored, so it is never untrusted-wrapped.
+ */
+export const CARD_MODEL_NOTE =
+  "Display note: in clients that support MCP Apps cards, this result is also shown to the user as an interactive card with the fields above. If the card is shown, do not restate its fields or put them in a table. Reply with a short summary of what needs attention and anything the card does not make obvious. If the user asks for the details, give them.";
+
 /** Mirror of DeviceCard in ui/device-card.ts — keep in sync. */
 export interface DeviceCard {
   serialNumber: string;

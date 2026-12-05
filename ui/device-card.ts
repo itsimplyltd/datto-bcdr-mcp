@@ -171,19 +171,35 @@ function render(d: DeviceCard): void {
   if (d.portalUrl) {
     const url = d.portalUrl;
     const link = el("button", "btn btn--link", "Open in Datto portal") as HTMLButtonElement;
-    // The card runs in a sandboxed iframe, so the host opens the link (and
-    // may ask the user first). If it refuses, show the address to copy.
-    const fallback = el("div", "linkfallback", url);
-    fallback.hidden = true;
+    const copy = el("button", "btn btn--copy", "Copy link") as HTMLButtonElement;
+    // The address is always shown: hosts open links in their embedded browser,
+    // which managed-device policies may block, so the URL itself is the useful part.
+    const urlText = el("div", "linkurl", url);
     link.addEventListener("click", async () => {
       try {
-        const res = await app.openLink({ url });
-        if (res?.isError) fallback.hidden = false;
+        await app.openLink({ url });
       } catch {
-        fallback.hidden = false;
+        // The address is already visible to copy.
       }
     });
-    actions = el("div", "actions", el("div", "actions__row", link), fallback);
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        copy.textContent = "Copied";
+      } catch {
+        // The sandbox may block the clipboard: select the text for Ctrl+C.
+        const range = document.createRange();
+        range.selectNodeContents(urlText);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        copy.textContent = "Press Ctrl+C";
+      }
+      setTimeout(() => {
+        copy.textContent = "Copy link";
+      }, 2000);
+    });
+    actions = el("div", "actions", el("div", "actions__row", link, copy), urlText);
   }
 
   const body = el(
