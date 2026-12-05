@@ -44,6 +44,31 @@ interface DeviceCard {
   lastSeen?: string;
   registered?: string;
   uptime?: string;
+  servicePlan?: string;
+  serviceUntil?: string;
+  warrantyExpires?: string;
+  localStorage?: string;
+  localStoragePercent?: number;
+  offsiteStorage?: string;
+  alertCount?: number;
+  activeTickets?: number;
+  agentCount?: number;
+  agents?: Array<{ name: string; os?: string }>;
+}
+
+/** Local storage at or above this percentage gets a warning badge. */
+const STORAGE_WARN_PERCENT = 85;
+
+function fmtDay(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function isPast(iso: string | undefined): boolean {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  return !Number.isNaN(t) && t < Date.now();
 }
 
 const brand: Brand = window.__BRAND__ ?? {};
@@ -111,6 +136,36 @@ function render(d: DeviceCard): void {
   }
   if (brand.name) brandId.append(el("span", "brand", brand.name));
 
+  const warrantyExpired = isPast(d.warrantyExpires);
+  const storageHigh =
+    typeof d.localStoragePercent === "number" && d.localStoragePercent >= STORAGE_WARN_PERCENT;
+  const storageText =
+    d.localStorage &&
+    (typeof d.localStoragePercent === "number"
+      ? `${d.localStorage} (${d.localStoragePercent}%)`
+      : d.localStorage);
+
+  let agentsSection: HTMLElement | null = null;
+  if (d.agents && d.agents.length > 0) {
+    const total = d.agentCount ?? d.agents.length;
+    const heading =
+      total > d.agents.length
+        ? `Protected systems (${d.agents.length} of ${total})`
+        : `Protected systems (${total})`;
+    agentsSection = el(
+      "div",
+      "agents",
+      el("div", "field__label", heading),
+      el(
+        "ul",
+        "agents__list",
+        ...d.agents.map((a) =>
+          el("li", "", el("span", "agent__name", a.name), a.os ? el("span", "agent__os", a.os) : null),
+        ),
+      ),
+    );
+  }
+
   const body = el(
     "div",
     "card__body",
@@ -126,6 +181,9 @@ function render(d: DeviceCard): void {
       "badges",
       badge(d.model, "badge--model"),
       badge(d.uptime && `Up ${d.uptime}`, "badge--up"),
+      badge(warrantyExpired ? "Warranty expired" : undefined, "badge--warn"),
+      badge(storageHigh ? `Storage ${d.localStoragePercent}% full` : undefined, "badge--warn"),
+      badge(d.alertCount ? `${d.alertCount} alert${d.alertCount === 1 ? "" : "s"}` : undefined, "badge--warn"),
     ),
     el(
       "div",
@@ -133,8 +191,16 @@ function render(d: DeviceCard): void {
       field("Client", d.client),
       field("Internal IP", d.internalIp),
       field("Last seen", d.lastSeen && fmtDate(d.lastSeen), true),
-      field("Registered", d.registered && fmtDate(d.registered)),
+      field("Registered", d.registered && fmtDay(d.registered)),
+      field("Local storage", storageText),
+      field("Offsite storage", d.offsiteStorage),
+      field("Service plan", d.servicePlan),
+      field("Service until", d.serviceUntil && fmtDay(d.serviceUntil)),
+      field(warrantyExpired ? "Warranty expired" : "Warranty until", d.warrantyExpires && fmtDay(d.warrantyExpires)),
+      field("Alerts", d.alertCount === undefined ? undefined : String(d.alertCount)),
+      field("Active tickets", d.activeTickets === undefined ? undefined : String(d.activeTickets)),
     ),
+    agentsSection,
   );
 
   const root = document.getElementById("root")!;
