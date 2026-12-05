@@ -57,7 +57,8 @@ async function startHttpTransport(): Promise<void> {
 
   httpServer = createHttpServer({ secret, isGatewayMode, minVersion });
 
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
+    httpServer!.once("error", reject);
     httpServer!.listen(port, host, () => {
       console.error(`Datto BCDR MCP server listening on http://${host}:${port}/mcp`);
       console.error(`Health check available at http://${host}:${port}/health`);
