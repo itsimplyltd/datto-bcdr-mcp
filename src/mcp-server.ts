@@ -457,7 +457,8 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
           }
           const payload = card ? { ...device, _card: card } : device;
           const result = jsonResult(payload ?? {});
-          if (card) result.content.push({ type: "text", text: CARD_MODEL_NOTE });
+          // The display note is appended after untrusted-content wrapping.
+          if (card) cardResults.add(result);
           return result;
         }
 
@@ -581,17 +582,31 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
     return {
       ...result,
       content: result.content.map((item) =>
-        // CARD_MODEL_NOTE is server-authored guidance, not external content.
-        item.type === "text" && item.text !== CARD_MODEL_NOTE
+        item.type === "text"
           ? { ...item, text: wrapUntrustedContent(name, item.text) }
           : item
       ),
     };
   }
 
+  /**
+   * Results that had a card attached. CARD_MODEL_NOTE is server-authored
+   * guidance, not external content, so it is added after markUntrusted and
+   * never sits inside the untrusted-content wrapper.
+   */
+  const cardResults = new WeakSet<CallToolResult>();
+
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
-    return markUntrusted(name, await handleToolCall(name, args));
+    const raw = await handleToolCall(name, args);
+    const marked = markUntrusted(name, raw);
+    if (cardResults.has(raw) && !marked.isError) {
+      return {
+        ...marked,
+        content: [...marked.content, { type: "text", text: CARD_MODEL_NOTE }],
+      };
+    }
+    return marked;
   });
 
   return server;
