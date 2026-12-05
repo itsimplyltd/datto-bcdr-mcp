@@ -27,7 +27,7 @@ export const DEVICE_CARD_META = {
 /** Mirror of DeviceCard in ui/device-card.ts — keep in sync. */
 export interface DeviceCard {
   serialNumber: string;
-  /** Display heading: hostname, falling back to model, then serial. */
+  /** Display heading: device name, falling back to hostname, model, then serial. */
   title: string;
   model?: string;
   client?: string;
@@ -38,6 +38,22 @@ export interface DeviceCard {
   registered?: string;
   /** Humanized, e.g. "12d 4h". */
   uptime?: string;
+  servicePlan?: string;
+  /** ISO 8601 end of the current service period. */
+  serviceUntil?: string;
+  /** ISO 8601 warranty expiry. The card compares it to the viewer's clock. */
+  warrantyExpires?: string;
+  /** e.g. "1.5 TB used · 234 GB free". */
+  localStorage?: string;
+  /** 0–100, used / (used + free). */
+  localStoragePercent?: number;
+  /** e.g. "0 B". Present only when the API reports it. */
+  offsiteStorage?: string;
+  alertCount?: number;
+  activeTickets?: number;
+  agentCount?: number;
+  /** Protected systems, capped at CARD_AGENT_MAX. */
+  agents?: Array<{ name: string; os?: string }>;
 }
 
 /** Brand overrides injected into the card as `window.__BRAND__`. */
@@ -86,12 +102,19 @@ export function brandFromEnv(): CardBrand {
   return brand;
 }
 
+const CARD_AGENT_MAX = 20;
+const CARD_TEXT_MAX = 120;
+
 /**
- * Datto inconsistently uses ms vs seconds for timestamps; anything below
- * ~1e12 we treat as seconds (same normalization as the alert/activity
- * date filtering in mcp-server.ts).
+ * Normalize a timestamp to ISO 8601. The live /bcdr/device API returns ISO
+ * strings with an offset ("2026-12-05T21:42:21+13:00"); epoch seconds or
+ * milliseconds are still accepted.
  */
 function toIso(raw: unknown): string | undefined {
+  if (typeof raw === "string" && raw.trim() !== "") {
+    const date = new Date(raw);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  }
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) return undefined;
   const date = new Date(raw < 1e12 ? raw * 1000 : raw);
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
@@ -110,10 +133,49 @@ function humanizeUptime(seconds: unknown): string | undefined {
   return `${minutes}m`;
 }
 
+const UNIT_POWER: Record<string, number> = { B: 0, KB: 1, MB: 2, GB: 3, TB: 4, PB: 5 };
+
 /**
- * Normalize an SDK BcdrDevice into the flat, label-resolved payload the
- * ui:// device card renders from. Fields are only emitted when present and
- * well-typed — a sparse device degrades the card rather than breaking it.
+ * Bytes from the live API's `{ units, size }` storage objects (units are
+ * binary multiples, as the portal shows them). A bare number is read as bytes.
+ */
+function toBytes(raw: unknown): number | undefined {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw >= 0 ? raw : undefined;
+  if (!raw || typeof raw !== "object") return undefined;
+  const { units, size } = raw as { units?: unknown; size?: unknown };
+  if (typeof size !== "number" || !Number.isFinite(size) || size < 0) return undefined;
+  const power = typeof units === "string" ? UNIT_POWER[units.toUpperCase()] : undefined;
+  if (power === undefined) return undefined;
+  return size * 1024 ** power;
+}
+
+/** Format bytes with binary multiples, e.g. 1610612736 -> "1.5 GB". */
+function formatBytes(bytes: number): string {
+  const labels = ["B", "KB", "MB", "GB", "TB", "PB"];
+  let value = bytes;
+  let i = 0;
+  while (value >= 1024 && i < labels.length - 1) {
+    value /= 1024;
+    i++;
+  }
+  const digits = i === 0 || value >= 100 ? 0 : 1;
+  return `${value.toFixed(digits)} ${labels[i]}`;
+}
+
+function text(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed === "" ? undefined : trimmed.slice(0, CARD_TEXT_MAX);
+}
+
+function count(raw: unknown): number | undefined {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : undefined;
+}
+
+/**
+ * Normalize a BCDR appliance into the flat payload the ui:// device card
+ * renders from. Field names follow the live /v2/bcdr/device response; the
+ * older guessed names (hostname, epoch dates) stay as fallbacks.
  */
 export function buildDeviceCard(
   device: Partial<BcdrDevice> | null | undefined
@@ -121,28 +183,65 @@ export function buildDeviceCard(
   if (!device || typeof device.serialNumber !== "string" || device.serialNumber === "") {
     return null;
   }
+  const d = device as Record<string, unknown>;
 
-  const hostname = typeof device.hostname === "string" && device.hostname ? device.hostname : undefined;
-  const model = typeof device.model === "string" && device.model ? device.model : undefined;
+  const name = text(d.name) ?? text(d.hostname);
+  const model = text(d.model);
 
   const card: DeviceCard = {
     serialNumber: device.serialNumber,
-    title: hostname ?? model ?? device.serialNumber,
+    title: name ?? model ?? device.serialNumber,
   };
 
   if (model) card.model = model;
-  if (typeof device.clientCompanyName === "string" && device.clientCompanyName) {
-    card.client = device.clientCompanyName;
-  }
-  if (typeof device.internalIP === "string" && device.internalIP) {
-    card.internalIp = device.internalIP;
-  }
-  const lastSeen = toIso(device.lastSeenDate);
+  const client = text(d.clientCompanyName) ?? text(d.organizationName);
+  if (client) card.client = client;
+  const ip = text(d.internalIP);
+  if (ip) card.internalIp = ip;
+  const lastSeen = toIso(d.lastSeenDate);
   if (lastSeen) card.lastSeen = lastSeen;
-  const registered = toIso(device.registrationDate);
+  const registered = toIso(d.registrationDate);
   if (registered) card.registered = registered;
-  const uptime = humanizeUptime(device.uptime);
+  const uptime = humanizeUptime(d.uptime);
   if (uptime) card.uptime = uptime;
+
+  const plan = text(d.servicePlan);
+  if (plan) card.servicePlan = plan;
+  const serviceUntil = toIso(d.servicePeriod);
+  if (serviceUntil) card.serviceUntil = serviceUntil;
+  const warranty = toIso(d.warrantyExpire);
+  if (warranty) card.warrantyExpires = warranty;
+
+  const used = toBytes(d.localStorageUsed);
+  const free = toBytes(d.localStorageAvailable);
+  if (used !== undefined && free !== undefined) {
+    card.localStorage = `${formatBytes(used)} used · ${formatBytes(free)} free`;
+    if (used + free > 0) card.localStoragePercent = Math.round((used / (used + free)) * 100);
+  } else if (used !== undefined) {
+    card.localStorage = `${formatBytes(used)} used`;
+  }
+  const offsite = toBytes(d.offsiteStorageUsed);
+  if (offsite !== undefined) card.offsiteStorage = formatBytes(offsite);
+
+  const alerts = Array.isArray(d.alerts) ? d.alerts.length : count(d.alertCount);
+  if (alerts !== undefined) card.alertCount = alerts;
+  const tickets = count(d.activeTickets);
+  if (tickets !== undefined) card.activeTickets = tickets;
+
+  if (Array.isArray(d.agents)) {
+    const agents: Array<{ name: string; os?: string }> = [];
+    for (const raw of d.agents) {
+      if (agents.length >= CARD_AGENT_MAX) break;
+      const a = raw as { name?: unknown; os?: unknown } | null;
+      const agentName = text(a?.name);
+      if (!agentName) continue;
+      const os = text(a?.os);
+      agents.push(os ? { name: agentName, os } : { name: agentName });
+    }
+    if (agents.length > 0) card.agents = agents;
+  }
+  const agentCount = count(d.agentCount) ?? (Array.isArray(d.agents) ? d.agents.length : undefined);
+  if (agentCount !== undefined) card.agentCount = agentCount;
 
   return card;
 }

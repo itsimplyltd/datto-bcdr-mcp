@@ -271,5 +271,82 @@ describe("MCP Apps device card", () => {
       const card = buildDeviceCard({ serialNumber: "D9", uptime: -5 });
       expect(card).toEqual({ serialNumber: "D9", title: "D9" });
     });
+
+    describe("live /v2/bcdr/device shape", () => {
+      // Shape as the real API returns it (name, ISO dates with offset,
+      // { units, size } storage, agents/alerts arrays) — values are invented.
+      const liveDevice = {
+        serialNumber: "000000000001",
+        name: "EXAMPLE-BCDR",
+        model: "S4X2",
+        lastSeenDate: "2026-12-05T21:42:21+13:00",
+        activeTickets: 0,
+        servicePlan: "Time-Based Retention (1 year)",
+        registrationDate: "2020-03-10T13:37:44+13:00",
+        servicePeriod: "2027-01-01T18:00:00+13:00",
+        warrantyExpire: "2025-02-26T18:00:00+13:00",
+        localStorageUsed: { units: "KB", size: 3 * 1024 ** 3 },
+        localStorageAvailable: { units: "KB", size: 1024 ** 3 },
+        offsiteStorageUsed: { units: "B", size: 0 },
+        internalIP: "10.0.0.5",
+        clientCompanyName: "Example Client Ltd",
+        agentCount: 2,
+        alertCount: 0,
+        uptime: 2503017,
+        agents: [
+          { name: "EXAMPLE-DC01", os: "Windows Server 2019 Standard " },
+          { name: "EXAMPLE-APP01", os: "Windows Server 2019 Standard " },
+          { os: "no name, skipped" },
+        ],
+        alerts: [],
+      };
+
+      it("maps name, dates, storage, warranty, service and agents", () => {
+        expect(buildDeviceCard(liveDevice as never)).toEqual({
+          serialNumber: "000000000001",
+          title: "EXAMPLE-BCDR",
+          model: "S4X2",
+          client: "Example Client Ltd",
+          internalIp: "10.0.0.5",
+          lastSeen: "2026-12-05T08:42:21.000Z",
+          registered: "2020-03-10T00:37:44.000Z",
+          uptime: "28d 23h",
+          servicePlan: "Time-Based Retention (1 year)",
+          serviceUntil: "2027-01-01T05:00:00.000Z",
+          warrantyExpires: "2025-02-26T05:00:00.000Z",
+          localStorage: "3.0 TB used · 1.0 TB free",
+          localStoragePercent: 75,
+          offsiteStorage: "0 B",
+          alertCount: 0,
+          activeTickets: 0,
+          agentCount: 2,
+          agents: [
+            { name: "EXAMPLE-DC01", os: "Windows Server 2019 Standard" },
+            { name: "EXAMPLE-APP01", os: "Windows Server 2019 Standard" },
+          ],
+        });
+      });
+
+      it("counts alerts from the alerts array when present", () => {
+        const card = buildDeviceCard({ ...liveDevice, alertCount: 0, alerts: [{}, {}] } as never);
+        expect(card?.alertCount).toBe(2);
+      });
+
+      it("caps the agent list at 20", () => {
+        const agents = Array.from({ length: 25 }, (_, i) => ({ name: `HOST-${i}` }));
+        const card = buildDeviceCard({ ...liveDevice, agents, agentCount: 25 } as never);
+        expect(card?.agents).toHaveLength(20);
+        expect(card?.agentCount).toBe(25);
+      });
+
+      it("ignores storage objects with unknown units", () => {
+        const card = buildDeviceCard({
+          ...liveDevice,
+          localStorageUsed: { units: "XB", size: 1 },
+        } as never);
+        expect(card?.localStorage).toBeUndefined();
+        expect(card?.localStoragePercent).toBeUndefined();
+      });
+    });
   });
 });
