@@ -54,6 +54,8 @@ export interface DeviceCard {
   agentCount?: number;
   /** Protected systems, capped at CARD_AGENT_MAX. */
   agents?: Array<{ name: string; os?: string }>;
+  /** The appliance's page in the Datto partner portal (from remoteWebUrl). */
+  portalUrl?: string;
 }
 
 /** Brand overrides injected into the card as `window.__BRAND__`. */
@@ -242,6 +244,30 @@ export function buildDeviceCard(
   }
   const agentCount = count(d.agentCount) ?? (Array.isArray(d.agents) ? d.agents.length : undefined);
   if (agentCount !== undefined) card.agentCount = agentCount;
+  const portalUrl = safePortalUrl(d.remoteWebUrl);
+  if (portalUrl) card.portalUrl = portalUrl;
 
   return card;
+}
+
+/** Hosts of the Datto partner portal the card may link to. */
+const PORTAL_HOST = /^([a-z0-9-]+\.)?dattobackup\.com$/;
+const CARD_URL_MAX_LENGTH = 300;
+
+/**
+ * Accept a Datto portal URL for the card's "open in Datto portal" link only
+ * if it is https, on a dattobackup.com host, and carries no credentials or
+ * port. Anything else returns undefined and the card shows no link.
+ */
+export function safePortalUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string" || raw.length > CARD_URL_MAX_LENGTH) return undefined;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
+  if (!PORTAL_HOST.test(url.hostname)) return undefined;
+  return url.toString();
 }
