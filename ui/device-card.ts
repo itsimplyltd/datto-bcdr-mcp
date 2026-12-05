@@ -54,6 +54,7 @@ interface DeviceCard {
   activeTickets?: number;
   agentCount?: number;
   agents?: Array<{ name: string; os?: string }>;
+  portalUrl?: string;
 }
 
 /** Local storage at or above this percentage gets a warning badge. */
@@ -166,6 +167,25 @@ function render(d: DeviceCard): void {
     );
   }
 
+  let actions: HTMLElement | null = null;
+  if (d.portalUrl) {
+    const url = d.portalUrl;
+    const link = el("button", "btn btn--link", "Open in Datto portal") as HTMLButtonElement;
+    // The card runs in a sandboxed iframe, so the host opens the link (and
+    // may ask the user first). If it refuses, show the address to copy.
+    const fallback = el("div", "linkfallback", url);
+    fallback.hidden = true;
+    link.addEventListener("click", async () => {
+      try {
+        const res = await app.openLink({ url });
+        if (res?.isError) fallback.hidden = false;
+      } catch {
+        fallback.hidden = false;
+      }
+    });
+    actions = el("div", "actions", el("div", "actions__row", link), fallback);
+  }
+
   const body = el(
     "div",
     "card__body",
@@ -201,6 +221,7 @@ function render(d: DeviceCard): void {
       field("Active tickets", d.activeTickets === undefined ? undefined : String(d.activeTickets)),
     ),
     agentsSection,
+    actions,
   );
 
   const root = document.getElementById("root")!;
