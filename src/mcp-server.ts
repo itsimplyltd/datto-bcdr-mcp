@@ -457,6 +457,10 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
           }
           const payload = card ? { ...device, _card: card } : device;
           const result = jsonResult(payload ?? {});
+          // Card data also rides in result _meta: the JSON text is wrapped as
+          // untrusted content, so the UI prefers _meta. `_card` stays in the
+          // payload as the fallback for hosts that drop _meta.
+          if (card) result._meta = { "itsl/card": card };
           // The display note is appended after untrusted-content wrapping.
           if (card) cardResults.add(result);
           return result;

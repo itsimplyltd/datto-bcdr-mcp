@@ -65,6 +65,11 @@ function neutralizeCloseTag(payload: string): string {
  *  - datto_bcdr_list_backups: each backup's `backup.errorMessage` and
  *    `localVerification.errors` are error strings that can embed guest-OS
  *    content such as file paths and volume labels.
+ *  - datto_bcdr_get_device / datto_bcdr_list_devices: the appliance's own
+ *    `name` and company names are configured by IT Simply, but the
+ *    /v2/bcdr/device response also carries `agents[].name` and
+ *    `agents[].os` - the protected systems' hostnames and OS strings,
+ *    which the client sets. Same reasoning as the asset tools.
  *  - datto_bcdr_get_offsite_status: composed from device storage counters,
  *    which are safe, but it lists each asset by `name` to say which
  *    machine has no offsite point. That name is the same client-settable
@@ -72,9 +77,6 @@ function neutralizeCloseTag(payload: string): string {
  *    everything else it returns is a byte count or a null marker.
  *
  * Deliberately excluded, and each for a reason:
- *  - datto_bcdr_list_devices / datto_bcdr_get_device: appliance names and
- *    company names here are configured by IT Simply in the Datto partner
- *    portal, not by the client or an attacker.
  *  - datto_bcdr_list_alerts: measured — the alert object is `type` /
  *    `threshold` / `unit` / `dateTriggered` / `dateSent`: enums and numbers,
  *    no free-text field at all. REVISIT if Datto ever adds a message field
@@ -84,9 +86,11 @@ function neutralizeCloseTag(payload: string): string {
  *    URL and null markers - no pass-through free text.
  *
  * Marking every tool trains a reader to stop noticing the marker, which is
- * why this set is five of ten rather than all of them.
+ * why this set is six of ten rather than all of them.
  */
 export const UNTRUSTED_CONTENT_TOOLS: ReadonlySet<string> = new Set([
+  'datto_bcdr_list_devices',
+  'datto_bcdr_get_device',
   'datto_bcdr_list_assets',
   'datto_bcdr_get_asset',
   'datto_bcdr_list_backups',

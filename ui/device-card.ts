@@ -19,6 +19,7 @@
  * any customer's brand. No injection = neutral card with no brand identity.
  */
 import { App } from "@modelcontextprotocol/ext-apps";
+import { cardFromResult, type ToolResultLike } from "./parse-tool-text.js";
 
 interface Brand {
   name?: string;
@@ -244,25 +245,12 @@ function render(d: DeviceCard): void {
   root.replaceChildren(el("div", "card", el("div", "card__bar"), body));
 }
 
-// datto-bcdr-mcp returns the device JSON directly, with the normalized card
-// attached as a top-level _card field.
-function extractCard(obj: unknown): DeviceCard | null {
-  const card = (obj as { _card?: DeviceCard })?._card;
-  return card && typeof card.serialNumber === "string" && card.title ? card : null;
-}
-
 applyBrand();
 
 // Must be set before connect() so the initial tool-result isn't missed.
-app.ontoolresult = (result: { content?: Array<{ type: string; text?: string }> }) => {
-  const payload = (result.content ?? []).find((c) => c.type === "text");
-  if (!payload?.text) return;
-  try {
-    const card = extractCard(JSON.parse(payload.text));
-    if (card) render(card);
-  } catch {
-    /* ignore malformed payloads */
-  }
+app.ontoolresult = (result: ToolResultLike) => {
+  const card = cardFromResult(result);
+  if (card) render(card);
 };
 
 app.connect();
