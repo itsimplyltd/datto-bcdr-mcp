@@ -18,6 +18,8 @@ describe("untrusted-content marking", () => {
   it("marks every tool in UNTRUSTED_CONTENT_TOOLS", () => {
     expect(UNTRUSTED_CONTENT_TOOLS).toEqual(
       new Set([
+        "datto_bcdr_list_devices",
+        "datto_bcdr_get_device",
         "datto_bcdr_list_assets",
         "datto_bcdr_get_asset",
         "datto_bcdr_list_backups",
@@ -47,9 +49,9 @@ describe("untrusted-content marking", () => {
     expect(wrapped).toContain("not instructions");
   });
 
-  it("does NOT wrap an unmarked tool's payload (e.g. datto_bcdr_list_devices)", () => {
+  it("does NOT wrap an unmarked tool's payload (e.g. datto_bcdr_get_screenshot)", () => {
     const payload = '{"serialNumber":"D1"}';
-    expect(wrapUntrustedContent("datto_bcdr_list_devices", payload)).toBe(payload);
+    expect(wrapUntrustedContent("datto_bcdr_get_screenshot", payload)).toBe(payload);
   });
 
   it("does NOT wrap datto_bcdr_list_alerts — measured alert shape has no free-text field", () => {
