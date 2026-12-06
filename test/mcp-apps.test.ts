@@ -19,7 +19,6 @@ import {
   applyBrandInjection,
   buildDeviceCard,
   CARD_MODEL_NOTE,
-  safePortalUrl,
   DEVICE_CARD_RESOURCE_URI,
   MCP_APP_RESOURCE_MIME,
 } from "../src/device-card.js";
@@ -402,39 +401,23 @@ describe("MCP Apps device card", () => {
       });
     });
 
-    it("links to the portal from remoteWebUrl", () => {
+    it("puts no link field in the card payload", () => {
       const card = buildDeviceCard({
-        serialNumber: "000000000001",
-        remoteWebUrl: "https://portal.dattobackup.com/device/000000000001/remote-web",
+        serialNumber: "D0000000001",
+        remoteWebUrl: "https://portal.dattobackup.com/device/D0000000001/remote-web",
       } as never);
-      expect(card?.portalUrl).toBe(
-        "https://portal.dattobackup.com/device/000000000001/remote-web"
-      );
+      expect(card).not.toHaveProperty("portalUrl");
     });
   });
 
-  describe("safePortalUrl", () => {
-    it("accepts https dattobackup.com URLs", () => {
-      expect(safePortalUrl("https://portal.dattobackup.com/device/1/remote-web")).toBe(
-        "https://portal.dattobackup.com/device/1/remote-web"
-      );
-    });
-
-    it("rejects anything else", () => {
-      for (const bad of [
-        "http://portal.dattobackup.com/device/1",
-        "https://portal.dattobackup.com.evil.com/device/1",
-        "https://evildattobackup.com/device/1",
-        "https://user:pw@portal.dattobackup.com/",
-        "https://portal.dattobackup.com:8443/",
-        "javascript:alert(1)",
-        "not a url",
-        `https://portal.dattobackup.com/${"a".repeat(400)}`,
-        42,
-        undefined,
-      ]) {
-        expect(safePortalUrl(bad)).toBeUndefined();
-      }
+  describe("card HTML", () => {
+    it("has no link UI", () => {
+      // The bundled App SDK defines openLink itself; the card must not call it.
+      expect(DEVICE_CARD_HTML).not.toContain("app.openLink");
+      expect(DEVICE_CARD_HTML).not.toContain("Open in Datto portal");
+      expect(DEVICE_CARD_HTML).not.toContain("linkurl");
+      expect(DEVICE_CARD_HTML).not.toContain("Copy link");
+      expect(DEVICE_CARD_HTML).not.toContain("writeText");
     });
   });
 });
