@@ -32,6 +32,18 @@ export const DEVICE_CARD_META = {
 export const CARD_MODEL_NOTE =
   "Display note: in clients that support MCP Apps cards, this result is also shown to the user as an interactive card with the fields above. If the card is shown, do not restate its fields or put them in a table. Reply with a short summary of what needs attention and anything the card does not make obvious. If the user asks for the details, give them.";
 
+const CARD_LINK_NOTE =
+  " Also give the user the link below as a markdown link in your reply, using the device name from the result as the link text.";
+
+/**
+ * The server-authored note. With a link, the note gains a `Link: <url>` line.
+ * The link must come from safePortalLink, which rebuilds it from validated
+ * parts, because this text sits OUTSIDE the untrusted-content wrapper.
+ */
+export function cardModelNote(link?: string): string {
+  return link ? `${CARD_MODEL_NOTE}${CARD_LINK_NOTE}\nLink: ${link}` : CARD_MODEL_NOTE;
+}
+
 /** Mirror of DeviceCard in ui/device-card.ts — keep in sync. */
 export interface DeviceCard {
   serialNumber: string;
@@ -62,8 +74,6 @@ export interface DeviceCard {
   agentCount?: number;
   /** Protected systems, capped at CARD_AGENT_MAX. */
   agents?: Array<{ name: string; os?: string }>;
-  /** The appliance's page in the Datto partner portal (from remoteWebUrl). */
-  portalUrl?: string;
 }
 
 /** Brand overrides injected into the card as `window.__BRAND__`. */
@@ -252,30 +262,28 @@ export function buildDeviceCard(
   }
   const agentCount = count(d.agentCount) ?? (Array.isArray(d.agents) ? d.agents.length : undefined);
   if (agentCount !== undefined) card.agentCount = agentCount;
-  const portalUrl = safePortalUrl(d.remoteWebUrl);
-  if (portalUrl) card.portalUrl = portalUrl;
 
   return card;
 }
 
-/** Hosts of the Datto partner portal the card may link to. */
-const PORTAL_HOST = /^([a-z0-9-]+\.)?dattobackup\.com$/;
 const CARD_URL_MAX_LENGTH = 300;
+const SERIAL_PATTERN = /^[A-Za-z0-9]{6,40}$/;
+const PORTAL_REMOTE_WEB =
+  /^https:\/\/((?:[a-z0-9-]+\.)?dattobackup\.com)\/device\/([A-Za-z0-9]{6,40})\/remote-web$/;
 
 /**
- * Accept a Datto portal URL for the card's "open in Datto portal" link only
- * if it is https, on a dattobackup.com host, and carries no credentials or
- * port. Anything else returns undefined and the card shows no link.
+ * Build the model-visible portal link from the device's remoteWebUrl. Matches
+ * the raw string (no URL parsing, which silently strips newlines and
+ * normalises slashes) against exactly
+ * https://<dattobackup.com host>/device/<serial>/remote-web, requires the
+ * serial in the path to equal the device's own serialNumber (itself matching
+ * ^[A-Za-z0-9]{6,40}$), and reconstructs the URL from the validated parts.
+ * Anything else gives undefined and no link.
  */
-export function safePortalUrl(raw: unknown): string | undefined {
+export function safePortalLink(raw: unknown, serialNumber: unknown): string | undefined {
   if (typeof raw !== "string" || raw.length > CARD_URL_MAX_LENGTH) return undefined;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
-  if (!PORTAL_HOST.test(url.hostname)) return undefined;
-  return url.toString();
+  if (typeof serialNumber !== "string" || !SERIAL_PATTERN.test(serialNumber)) return undefined;
+  const m = PORTAL_REMOTE_WEB.exec(raw);
+  if (!m || m[2] !== serialNumber) return undefined;
+  return `https://${m[1]}/device/${serialNumber}/remote-web`;
 }

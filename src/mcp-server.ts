@@ -26,7 +26,8 @@ import {
   brandFromEnv,
   buildDeviceCard,
   type DeviceCard,
-  CARD_MODEL_NOTE,
+  cardModelNote,
+  safePortalLink,
 } from "./device-card.js";
 import { DEVICE_CARD_HTML } from "./generated/device-card-html.js";
 
@@ -462,7 +463,12 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
           // payload as the fallback for hosts that drop _meta.
           if (card) result._meta = { "itsl/card": card };
           // The display note is appended after untrusted-content wrapping.
-          if (card) cardResults.add(result);
+          if (card) {
+            cardResults.set(
+              result,
+              safePortalLink(device?.remoteWebUrl, (device as { serialNumber?: unknown } | null)?.serialNumber)
+            );
+          }
           return result;
         }
 
@@ -598,7 +604,7 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
    * guidance, not external content, so it is added after markUntrusted and
    * never sits inside the untrusted-content wrapper.
    */
-  const cardResults = new WeakSet<CallToolResult>();
+  const cardResults = new WeakMap<CallToolResult, string | undefined>();
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
@@ -607,7 +613,7 @@ export function createMcpServer(credentialOverrides?: DattoBcdrCredentials): Ser
     if (cardResults.has(raw) && !marked.isError) {
       return {
         ...marked,
-        content: [...marked.content, { type: "text", text: CARD_MODEL_NOTE }],
+        content: [...marked.content, { type: "text", text: cardModelNote(cardResults.get(raw)) }],
       };
     }
     return marked;

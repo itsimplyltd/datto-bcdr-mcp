@@ -55,7 +55,6 @@ interface DeviceCard {
   activeTickets?: number;
   agentCount?: number;
   agents?: Array<{ name: string; os?: string }>;
-  portalUrl?: string;
 }
 
 /** Local storage at or above this percentage gets a warning badge. */
@@ -168,41 +167,6 @@ function render(d: DeviceCard): void {
     );
   }
 
-  let actions: HTMLElement | null = null;
-  if (d.portalUrl) {
-    const url = d.portalUrl;
-    const link = el("button", "btn btn--link", "Open in Datto portal") as HTMLButtonElement;
-    const copy = el("button", "btn btn--copy", "Copy link") as HTMLButtonElement;
-    // The address is always shown: hosts open links in their embedded browser,
-    // which managed-device policies may block, so the URL itself is the useful part.
-    const urlText = el("div", "linkurl", url);
-    link.addEventListener("click", async () => {
-      try {
-        await app.openLink({ url });
-      } catch {
-        // The address is already visible to copy.
-      }
-    });
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(url);
-        copy.textContent = "Copied";
-      } catch {
-        // The sandbox may block the clipboard: select the text for Ctrl+C.
-        const range = document.createRange();
-        range.selectNodeContents(urlText);
-        const sel = window.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-        copy.textContent = "Press Ctrl+C";
-      }
-      setTimeout(() => {
-        copy.textContent = "Copy link";
-      }, 2000);
-    });
-    actions = el("div", "actions", el("div", "actions__row", link, copy), urlText);
-  }
-
   const body = el(
     "div",
     "card__body",
@@ -238,7 +202,6 @@ function render(d: DeviceCard): void {
       field("Active tickets", d.activeTickets === undefined ? undefined : String(d.activeTickets)),
     ),
     agentsSection,
-    actions,
   );
 
   const root = document.getElementById("root")!;
